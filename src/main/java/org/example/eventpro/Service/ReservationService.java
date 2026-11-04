@@ -6,10 +6,8 @@ import org.example.eventpro.Enums.ReservationStatus;
 import org.example.eventpro.Enums.UserRole;
 import org.example.eventpro.Exception.InvalidValueException;
 import org.example.eventpro.Exception.ResourceNotFoundException;
-import org.example.eventpro.Repository.EventCategoryRepository;
-import org.example.eventpro.Repository.ReservationRepository;
-import org.example.eventpro.Repository.TicketCategoryRepository;
-import org.example.eventpro.Repository.UserRepository;
+import org.example.eventpro.Repository.*;
+import org.example.eventpro.Utils.PromotionUtils;
 import org.example.eventpro.dto.Reservation.ReservationResponseDto;
 import org.example.eventpro.dto.Reservation.CreateReservationRequest;
 import org.example.eventpro.dto.ReservationLine.ReservationLineRequestDto;
@@ -19,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,20 +27,26 @@ import java.util.UUID;
 public class ReservationService {
 
     private final UserRepository userRepository;
+    private final EventRepository eventRepository;
     private final EventCategoryRepository eventCategoryRepository;
     private final ReservationRepository reservationRepository;
     private final ReservationMapper reservationMapper;
+    private final PromotionRepository promotionRepository;
 
     public ReservationService(
             UserRepository userRepository,
             EventCategoryRepository eventCategoryRepository,
             ReservationRepository reservationRepository,
-            ReservationMapper reservationMapper
+            ReservationMapper reservationMapper,
+            PromotionRepository promotionRepository,
+            EventRepository eventRepository
     ) {
         this.userRepository = userRepository;
         this.eventCategoryRepository = eventCategoryRepository;
         this.reservationRepository = reservationRepository;
         this.reservationMapper = reservationMapper;
+        this.promotionRepository = promotionRepository;
+        this.eventRepository = eventRepository;
     }
 
     @Transactional
@@ -67,6 +72,28 @@ public class ReservationService {
         BigDecimal totalAmount = lines.stream()
                 .map(ReservationLine::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // apply promotion when a promo code is provided
+        String promoCode = request.promoCode();
+        if (promoCode != null && !promoCode.isBlank()) {
+            Long eventId = getEventIdFromLines(lines);
+            Promotion promotion = getPromotion(promoCode, eventId);
+            validatePromotion(promotion);
+
+            totalAmount = PromotionUtils.calculReduction(
+                    promotion.getDiscountType(),
+                    promotion.getDiscountValue(),
+                    totalAmount
+            );
+
+            promotion.setUsageCount(
+                    (promotion.getUsageCount() == null ? 0 : promotion.getUsageCount()) + 1
+            );
+            promotionRepository.save(promotion);
+
+            reservation.setPromotion(promotion);
+        }
+
         // set total amount
         reservation.setTotalAmount(totalAmount);
 
@@ -90,14 +117,15 @@ public class ReservationService {
     }
 
     // - get Event and check if open
-    public Event getEvent(TicketCategoriesPerEvent category) {
-        Event event = category.getEvent();
+    public Event getEvent(Long eventId) {
+        Event event = eventRepository.findById(eventId).orElseThrow(
+                () -> new ResourceNotFoundException("Event not found")
+        );
         if (event.getStatus() != EventStatus.PUBLISHED) {
             throw new InvalidValueException("event not published");
         }
         return event;
     }
-
 
     /// create and save Reservation lines
     public List<ReservationLine> saveReservationLines(CreateReservationRequest request, Reservation reservation) {
@@ -107,6 +135,9 @@ public class ReservationService {
         for (ReservationLineRequestDto lineRequestDto : request.lines()) {
             // get categories from line request
             TicketCategoriesPerEvent categoriesPerEvent = getCategory(lineRequestDto.eventCategoryId());
+
+            // get event
+            Event event = getEvent(categoriesPerEvent.getEvent().getId());
 
             int quantity = lineRequestDto.quantity();
 
@@ -127,7 +158,9 @@ public class ReservationService {
                     );
 
             if (quantityAlreadyReservedByClient + quantity > maxQuota) {
-                throw new InvalidValueException("the max quota per client is " + categoriesPerEvent.getMaxQuotaPerClient());
+                throw new InvalidValueException(
+                        "the max quota per client is " + categoriesPerEvent.getMaxQuotaPerClient()
+                );
             }
 
             // update category quantity
@@ -155,8 +188,52 @@ public class ReservationService {
         return reservationLines;
     }
 
+    // calcul sub total of lines
     public BigDecimal calculSubTotalOfLines(BigDecimal unitPrice, int quantity) {
         return unitPrice.multiply(BigDecimal.valueOf(quantity));
+    }
+
+    // get event id shared by all reservation lines
+    public Long getEventIdFromLines(List<ReservationLine> lines) {
+        if (lines.isEmpty()) {
+            throw new InvalidValueException("reservation must contain at least one line");
+        }
+
+        Long eventId = lines.get(0).getCategoryPerEvent().getEvent().getId();
+        boolean sameEvent = lines.stream()
+                .allMatch(line -> eventId.equals(line.getCategoryPerEvent().getEvent().getId()));
+
+        if (!sameEvent) {
+            throw new InvalidValueException(
+                    "a promotion can only be applied to tickets from a single event"
+            );
+        }
+
+        return eventId;
+    }
+
+    // validate promotion availability before applying it
+    public void validatePromotion(Promotion promotion) {
+        LocalDate today = LocalDate.now();
+
+        if (promotion.getStartDate() != null && today.isBefore(promotion.getStartDate())) {
+            throw new InvalidValueException("promotion is not active yet");
+        }
+
+        if (promotion.getEndDate() != null && today.isAfter(promotion.getEndDate())) {
+            throw new InvalidValueException("promotion has expired");
+        }
+
+        int usageCount = promotion.getUsageCount() == null ? 0 : promotion.getUsageCount();
+        if (promotion.getUsageLimit() != null && usageCount >= promotion.getUsageLimit()) {
+            throw new InvalidValueException("promotion usage limit has been reached");
+        }
+    }
+
+    // get promotion by promoCode
+    public Promotion getPromotion(String promoCode , Long eventId ){
+        return promotionRepository.findByCodeAndEventId(promoCode , eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Promotion linked to this event  Not Found"));
     }
 
 

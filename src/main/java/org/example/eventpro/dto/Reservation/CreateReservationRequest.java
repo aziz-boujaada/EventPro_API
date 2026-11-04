@@ -15,6 +15,8 @@ public record CreateReservationRequest(
         Long clientId,
 
          @NotEmpty(message = "La réservation doit contenir au moins une ligne")
-         List<@Valid ReservationLineRequestDto> lines
+         List<@Valid ReservationLineRequestDto> lines,
+
+         String promoCode
 ) {
 }

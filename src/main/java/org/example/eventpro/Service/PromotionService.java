@@ -3,16 +3,21 @@ package org.example.eventpro.Service;
 
 import org.example.eventpro.Domain.Event;
 import org.example.eventpro.Domain.Promotion;
+import org.example.eventpro.Enums.DiscountType;
 import org.example.eventpro.Exception.DatesConflictsException;
+import org.example.eventpro.Exception.InvalidValueException;
 import org.example.eventpro.Exception.ResourceAlreadyExistException;
 import org.example.eventpro.Exception.ResourceNotFoundException;
 import org.example.eventpro.Repository.EventRepository;
 import org.example.eventpro.Repository.PromotionRepository;
+import org.example.eventpro.Utils.PromotionUtils;
 import org.example.eventpro.dto.CreatePromotionRequest;
 import org.example.eventpro.dto.PromotionResponseDto;
 import org.example.eventpro.mapper.PromotionMapper;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -134,5 +139,17 @@ public class PromotionService {
                 .stream()
                 .map(promotionMapper::toResponse)
                 .toList();
+    }
+
+    /// calcul reduction
+    public BigDecimal calculReduction(
+            CreatePromotionRequest request,
+            BigDecimal totalAmount
+    ) {
+        return PromotionUtils.calculReduction(
+                request.discountType(),
+                request.discountValue(),
+                totalAmount
+        );
     }
 }
