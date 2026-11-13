@@ -8,10 +8,12 @@ import org.example.eventpro.Exception.InvalidValueException;
 import org.example.eventpro.Exception.ResourceNotFoundException;
 import org.example.eventpro.Repository.*;
 import org.example.eventpro.Utils.PromotionUtils;
+import org.example.eventpro.dto.EventResponseDto;
 import org.example.eventpro.dto.Reservation.ReservationResponseDto;
 import org.example.eventpro.dto.Reservation.CreateReservationRequest;
 import org.example.eventpro.dto.ReservationLine.ReservationLineRequestDto;
 import org.example.eventpro.mapper.ReservationMapper;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -235,6 +237,23 @@ public class ReservationService {
         return promotionRepository.findByCodeAndEventId(promoCode , eventId)
                 .orElseThrow(() -> new ResourceNotFoundException("Promotion linked to this event  Not Found"));
     }
+
+    @Transactional(readOnly = true)
+    public List<ReservationResponseDto> findAll() {
+        return reservationRepository.findAll().stream().map(reservationMapper::toResponse).toList();
+    }
+
+
+    //// mise en situation
+    public List<ReservationResponseDto> searchByStatusAndCategoryAndClient( String clientName, String categoryName, int minQuantity, Long eventId){
+
+        List<ReservationResponseDto> reservationsFinded = reservationRepository.searchByStatusAndCategoryAndClient(clientName , categoryName , minQuantity ,eventId ).stream().map(reservationMapper::toResponse).toList();
+        if(reservationsFinded.isEmpty()){
+            throw new ResourceNotFoundException("reservation not found");
+        }
+        return reservationsFinded;
+    }
+
 
 
 }
