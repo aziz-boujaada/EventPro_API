@@ -48,6 +48,20 @@ pipeline {
                 }
             }
         }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        ./mvnw sonar:sonar \
+                        -Dsonar.projectKey=eventpro-api \
+                        -Dsonar.projectName=EventPro \
+                        -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
+                        -Dsonar.coverage.exclusions="**/mapper/**,**/dto/**,**/Controller/**,**/AdviceController/**,**/Enums/**,**/Exception/**,**/Utils/**,**/EventProApplication.java"
+                    '''
+                }
+            }
+        }
     }
 
     post {
