@@ -54,7 +54,7 @@ pipeline {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
                 ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                -Dsonar.projectKey=Eventpro-api \
+                -Dsonar.projectKey=EventPro-api \
                 -Dsonar.projectName=EventPro \
                 -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
                 -Dsonar.coverage.exclusions="**/mapper/**,**/dto/**,**/Controller/**,**/AdviceController/**,**/Enums/**,**/Exception/**,**/Utils/**,**/EventProApplication.java"
