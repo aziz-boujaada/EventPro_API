@@ -31,16 +31,6 @@ public class ReservationController {
     }
 
 
-    /// mise en situation
 
-    @GetMapping("/search")
-    public List<ReservationResponseDto> searchForReservation(
-            @RequestParam String clientNam,
-            @RequestParam String categoryName,
-            @RequestParam int minQuantity,
-            @RequestParam Long eventId
-    ){
-      return reservationService.searchByStatusAndCategoryAndClient(clientNam, categoryName, minQuantity, eventId);
-    }
 
 }

@@ -244,15 +244,7 @@ public class ReservationService {
     }
 
 
-    //// mise en situation
-    public List<ReservationResponseDto> searchByStatusAndCategoryAndClient( String clientName, String categoryName, int minQuantity, Long eventId){
 
-        List<ReservationResponseDto> reservationsFinded = reservationRepository.searchByStatusAndCategoryAndClient(clientName , categoryName , minQuantity ,eventId ).stream().map(reservationMapper::toResponse).toList();
-        if(reservationsFinded.isEmpty()){
-            throw new ResourceNotFoundException("reservation not found");
-        }
-        return reservationsFinded;
-    }
 
 
 
