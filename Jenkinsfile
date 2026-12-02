@@ -53,12 +53,12 @@ pipeline {
             steps {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
-                        ./mvnw sonar:sonar \
-                        -Dsonar.projectKey=eventpro-api \
-                        -Dsonar.projectName=EventPro \
-                        -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
-                        -Dsonar.coverage.exclusions="**/mapper/**,**/dto/**,**/Controller/**,**/AdviceController/**,**/Enums/**,**/Exception/**,**/Utils/**,**/EventProApplication.java"
-                    '''
+                ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                -Dsonar.projectKey=eventpro-api \
+                -Dsonar.projectName=EventPro \
+                -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
+                -Dsonar.coverage.exclusions="**/mapper/**,**/dto/**,**/Controller/**,**/AdviceController/**,**/Enums/**,**/Exception/**,**/Utils/**,**/EventProApplication.java"
+            '''
                 }
             }
         }
