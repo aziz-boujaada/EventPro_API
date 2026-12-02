@@ -3,6 +3,13 @@ pipeline {
 
     options {
         skipDefaultCheckout(true)
+
+        buildDiscarder(logRotator(
+                numToKeepStr: '20',
+                artifactNumToKeepStr: '10'
+        ))
+
+        timestamps()
     }
 
     stages {
@@ -40,11 +47,6 @@ pipeline {
                                             pattern: 'target/site/jacoco/jacoco.xml'
                                     ]]
                     )
-
-                    archiveArtifacts(
-                            artifacts: 'target/site/jacoco/**',
-                            allowEmptyArchive: true
-                    )
                 }
             }
         }
@@ -53,30 +55,55 @@ pipeline {
             steps {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
-                ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
-                -Dsonar.projectKey=EventPro-api \
-                -Dsonar.projectName=EventPro \
-                -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
-                -Dsonar.coverage.exclusions="**/mapper/**,**/dto/**,**/Controller/**,**/AdviceController/**,**/Enums/**,**/Exception/**,**/Utils/**,**/EventProApplication.java" \
-                -Dsonar.qualitygate.wait=true \
-                -Dsonar.qualitygate.timeout=300
-            '''
+                        ./mvnw org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+                        -Dsonar.projectKey=EventPro-api \
+                        -Dsonar.projectName=EventPro \
+                        -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml \
+                        -Dsonar.coverage.exclusions="**/mapper/**,**/dto/**,**/Controller/**,**/AdviceController/**,**/Enums/**,**/Exception/**,**/Utils/**,**/EventProApplication.java" \
+                        -Dsonar.qualitygate.wait=true \
+                        -Dsonar.qualitygate.timeout=300
+                    '''
                 }
+            }
+        }
+
+        stage('Archive Artifacts') {
+            steps {
+                sh '''
+                    echo "Project: EventPro" > build-info.txt
+                    echo "Build: $BUILD_NUMBER" >> build-info.txt
+                    echo "Date: $(date -u)" >> build-info.txt
+                    echo "Branch: $(git rev-parse --abbrev-ref HEAD)" >> build-info.txt
+                    echo "Commit: $(git rev-parse HEAD)" >> build-info.txt
+                    echo "Quality Gate: PASSED" >> build-info.txt
+
+                    git log -1 >> build-info.txt
+                '''
+
+                archiveArtifacts(
+                        artifacts: 'target/*.war, build-info.txt',
+                        fingerprint: true
+                )
             }
         }
     }
 
     post {
+        always {
+            archiveArtifacts(
+                    artifacts: 'target/surefire-reports/**, target/site/jacoco/**, target/sonar/report-task.txt',
+                    allowEmptyArchive: true
+            )
+
+            echo 'EventPro CI/CD pipeline finished.'
+        }
+
         success {
             echo 'EventPro pipeline completed successfully!'
         }
 
         failure {
             echo 'EventPro pipeline failed!'
-        }
-
-        always {
-            echo 'EventPro CI/CD pipeline finished.'
         }
     }
 }
