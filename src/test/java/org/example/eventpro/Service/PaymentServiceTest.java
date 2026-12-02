@@ -5,6 +5,7 @@ import org.example.eventpro.Domain.Reservation;
 import org.example.eventpro.Enums.PaymentStatus;
 import org.example.eventpro.Enums.ReservationStatus;
 import org.example.eventpro.Exception.InvalidValueException;
+import org.example.eventpro.Exception.ResourceNotFoundException;
 import org.example.eventpro.Repository.PaymentRepository;
 import org.example.eventpro.Repository.ReservationRepository;
 import org.example.eventpro.dto.Payment.CreatePaymentRequest;
@@ -18,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -91,6 +93,62 @@ class PaymentServiceTest {
         when(reservationRepository.findById(8L)).thenReturn(Optional.of(reservation));
         assertThrows(InvalidValueException.class, () -> service.create(new CreatePaymentRequest(8L, "key-1")));
         verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsReusedIdempotencyKeyForAnotherReservationAndInvalidTotals() {
+        Reservation original = reservation();
+        Payment existing = new Payment(); existing.setReservation(original);
+        when(paymentRepository.findByIdempotencyKey("key-1")).thenReturn(Optional.of(existing));
+        assertThrows(InvalidValueException.class, () -> service.create(new CreatePaymentRequest(99L, "key-1")));
+
+        when(paymentRepository.findByIdempotencyKey("key-2")).thenReturn(Optional.empty());
+        Reservation invalid = reservation(); invalid.setTotalAmount(BigDecimal.ZERO);
+        when(reservationRepository.findById(8L)).thenReturn(Optional.of(invalid));
+        assertThrows(InvalidValueException.class, () -> service.create(new CreatePaymentRequest(8L, "key-2")));
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void queriesPaymentsAndHandlesMissingReservationOrPayment() {
+        Payment payment = new Payment();
+        Reservation reservation = reservation();
+        PaymentResponseDto response = new PaymentResponseDto(2L, 8L, "key", "ref", BigDecimal.TEN, null,
+                PaymentStatus.PENDING);
+        when(paymentRepository.findAll()).thenReturn(List.of(payment));
+        when(paymentRepository.findByReservationId(8L)).thenReturn(List.of(payment));
+        when(paymentRepository.findById(2L)).thenReturn(Optional.of(payment));
+        when(reservationRepository.findById(8L)).thenReturn(Optional.of(reservation));
+        when(paymentMapper.toResponse(payment)).thenReturn(response);
+        assertEquals(List.of(response), service.findAll());
+        assertEquals(List.of(response), service.findByReservationId(8L));
+        assertSame(response, service.findById(2L));
+
+        when(paymentRepository.findById(404L)).thenReturn(Optional.empty());
+        when(reservationRepository.findById(404L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service.findById(404L));
+        assertThrows(ResourceNotFoundException.class, () -> service.findByReservationId(404L));
+        assertThrows(ResourceNotFoundException.class, () -> service.delete(404L));
+    }
+
+    @Test
+    void rejectsIllegalStatusTransitionsAndDeletesPendingPayment() {
+        Payment successful = new Payment(); successful.setStatus(PaymentStatus.SUCCESS);
+        when(paymentRepository.findById(3L)).thenReturn(Optional.of(successful));
+        assertThrows(InvalidValueException.class, () -> service.updateStatus(3L, PaymentStatus.FAILED));
+        assertThrows(InvalidValueException.class, () -> service.delete(3L));
+
+        Payment pending = new Payment(); pending.setStatus(PaymentStatus.PENDING);
+        Reservation confirmed = reservation(); confirmed.setStatus(ReservationStatus.CONFIRMED);
+        pending.setReservation(confirmed);
+        when(paymentRepository.findById(4L)).thenReturn(Optional.of(pending));
+        assertThrows(InvalidValueException.class, () -> service.updateStatus(4L, PaymentStatus.SUCCESS));
+        verify(reservationRepository, never()).save(any());
+
+        Payment deletable = new Payment(); deletable.setStatus(PaymentStatus.PENDING);
+        when(paymentRepository.findById(5L)).thenReturn(Optional.of(deletable));
+        service.delete(5L);
+        verify(paymentRepository).delete(deletable);
     }
 
     private static Reservation reservation() {

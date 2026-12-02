@@ -22,16 +22,45 @@ pipeline {
             }
         }
 
-        stage('Tests') {
+        stage('Tests & Code Coverage') {
             steps {
-                sh './mvnw test'
+                sh './mvnw verify'
             }
 
             post {
                 always {
-                    junit 'target/surefire-reports/*.xml'
+                    junit(
+                            testResults: 'target/surefire-reports/*.xml',
+                            allowEmptyResults: true
+                    )
+
+                    recordCoverage(
+                            tools: [[
+                                            parser: 'JACOCO',
+                                            pattern: 'target/site/jacoco/jacoco.xml'
+                                    ]]
+                    )
+
+                    archiveArtifacts(
+                            artifacts: 'target/site/jacoco/**',
+                            allowEmptyArchive: true
+                    )
                 }
             }
+        }
+    }
+
+    post {
+        success {
+            echo 'EventPro pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'EventPro pipeline failed!'
+        }
+
+        always {
+            echo 'EventPro CI/CD pipeline finished.'
         }
     }
 }
