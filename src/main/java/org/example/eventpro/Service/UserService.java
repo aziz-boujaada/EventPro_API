@@ -8,6 +8,7 @@ import org.example.eventpro.dto.CreateUserRequestDto;
 import org.example.eventpro.dto.UserResponseDto;
 import org.example.eventpro.mapper.UserMapper;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,10 +20,12 @@ import java.util.List;
 public class UserService {
     private final UserRepository userRepository;
     private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository userRepository, UserMapper userMapper) {
+    public UserService(UserRepository userRepository, UserMapper userMapper, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.userMapper = userMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public UserResponseDto create(CreateUserRequestDto request) {
@@ -30,7 +33,9 @@ public class UserService {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A user with this email already exists");
         }
-        return userMapper.toResponse(userRepository.save(userMapper.toNewUser(request)));
+        User user = userMapper.toNewUser(request);
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        return userMapper.toResponse(userRepository.save(user));
     }
 
     @Transactional(readOnly = true)
@@ -54,6 +59,7 @@ public class UserService {
         }
 
         userMapper.updateExistingUser(user, request);
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
         return userMapper.toResponse(userRepository.save(user));
     }
 
