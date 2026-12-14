@@ -9,8 +9,8 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ApiErrorResponseDto {
 
-    private LocalDateTime timeStamp ;
-    private int codeStatu;
+    private LocalDateTime timestamp;
+    private int status;
     private String error ;
     private String message;
     private String path ;

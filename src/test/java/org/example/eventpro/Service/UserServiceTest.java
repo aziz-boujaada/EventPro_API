@@ -14,6 +14,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.*;
 class UserServiceTest {
     @Mock UserRepository userRepository;
     @Mock UserMapper userMapper;
+    @Mock PasswordEncoder passwordEncoder;
     @InjectMocks UserService service;
 
     @Test
@@ -34,12 +36,14 @@ class UserServiceTest {
         request.setPhone("12345678");
         Client user = new Client();
         UserResponseDto expected = new UserResponseDto(user);
+        when(passwordEncoder.encode(request.getPassword())).thenReturn("encoded-secret");
         when(userRepository.existsByEmail(request.getEmail())).thenReturn(false);
         when(userMapper.toNewUser(request)).thenReturn(user);
         when(userRepository.save(user)).thenReturn(user);
         when(userMapper.toResponse(user)).thenReturn(expected);
 
         assertSame(expected, service.create(request));
+        assertEquals("encoded-secret", user.getPassword());
         verify(userRepository).save(user);
     }
 
